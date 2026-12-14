@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0f172a"/>
+  <rect x="60" y="60" width="1080" height="510" rx="24" fill="#1e293b"/>
+  <text x="110" y="210" font-family="Arial, Helvetica, sans-serif" font-size="84" font-weight="bold" fill="#f8fafc">U1 RescueDeck</text>
+  <text x="110" y="290" font-family="Arial, Helvetica, sans-serif" font-size="40" fill="#38bdf8">Salvage a failed multicolour print</text>
+  <text x="110" y="345" font-family="Arial, Helvetica, sans-serif" font-size="40" fill="#38bdf8">instead of restarting from zero.</text>
+  <text x="110" y="455" font-family="Arial, Helvetica, sans-serif" font-size="32" fill="#cbd5e1">Resume · Reprint segment · Restart · Salvage — scored with open maths.</text>
+  <text x="110" y="515" font-family="Arial, Helvetica, sans-serif" font-size="28" fill="#94a3b8">No install · No account · Works offline · Never controls the printer</text>
+</svg>
