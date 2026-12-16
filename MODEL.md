@@ -32,8 +32,14 @@ Adjustments: bed cooled −18 pts · part moved −45 pts · pause > 4 h −8 pt
 failure before 15% progress −5 pts. Clamped to 3–95%.
 
 Segment reprint: feasible only if the part can be split at a clean plane and
-≥35% is printed; success prior 78%; quality 88 (assembly) / 84 (decorative) /
-68 (functional — a glued joint is a weak plane).
+≥35% is printed; success prior 78% (PLA baseline); quality 88 (assembly) /
+84 (decorative) / 68 (functional — a glued joint is a weak plane).
+
+Material (added 2026-12-15, PLA is the neutral baseline): ABS/ASA on a cooled
+bed resumes 12 pts worse (warp/adhesion) but welds best as a segment
+(82% success, +4 quality); PETG joins worse (74%, −4 quality); TPU joints
+flex and peel (66%, −8 quality) and resume quality drops 5 pts. Unknown
+materials fall back to the PLA baseline.
 
 Restart: success 93%, quality 98, pays full time + filament + sunk waste.
 Salvage: quality 70 / 45 / 20 by progress band (≥85% / ≥60% / below),
@@ -62,8 +68,8 @@ ranges 75–100%.
 ## Known weaknesses of the model
 
 1. Priors are judgement, not measurements — no U1 failure dataset exists yet.
-2. One global prior per failure type; material (PLA vs PETG vs TPU), chamber
-   temperature and part geometry are not yet inputs.
+2. One global prior per failure type; material is now an input (PLA/PETG/
+   ABS-ASA/TPU), but chamber temperature and part geometry are not yet.
 3. Segment-join quality assumes a clean split plane; overhang-heavy geometry
    will do worse than the prior.
 4. Time/filament assume linear progress; multicolour purge overhead near the

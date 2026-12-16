@@ -19,11 +19,23 @@
     spaghetti:  { label: "Spaghetti / detached",resumeBase: 0.30, qualityHit: 30 }
   };
 
+  // Material priors, relative to PLA (the neutral baseline, so existing
+  // cases keep their numbers). cooledResume: extra resume-success delta
+  // when the bed has cooled (warp / adhesion loss). segmentSuccess /
+  // segmentQuality: how well a reprinted segment joins (glue vs weld).
+  var MATERIAL = {
+    pla:  { label: "PLA",     cooledResume: 0,     resumeQuality: 0,  segmentSuccess: 0.78, segmentQuality: 0 },
+    petg: { label: "PETG",    cooledResume: -0.04, resumeQuality: -2, segmentSuccess: 0.74, segmentQuality: -4 },
+    abs:  { label: "ABS/ASA", cooledResume: -0.12, resumeQuality: -6, segmentSuccess: 0.82, segmentQuality: 4 },
+    tpu:  { label: "TPU",     cooledResume: -0.02, resumeQuality: -5, segmentSuccess: 0.66, segmentQuality: -8 }
+  };
+
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function round1(v) { return Math.round(v * 10) / 10; }
 
   function evaluate(input) {
     var f = FAILURE[input.failureType] || FAILURE.power;
+    var mat = MATERIAL[input.material] || MATERIAL.pla;
     var p = clamp(Number(input.progress) || 0, 0, 100) / 100;
     var totalMin = Math.max(10, Number(input.totalMinutes) || 480);
     var totalG = Math.max(5, Number(input.totalGrams) || 180);
@@ -36,21 +48,22 @@
 
     // ---- Option 1: resume in place ----
     var resumeSuccess = f.resumeBase + (Number(input.resumePriorDelta) || 0);
-    if (input.bedCooled) resumeSuccess -= 0.18;
+    if (input.bedCooled) resumeSuccess += -0.18 + mat.cooledResume;
     if (input.partMoved) resumeSuccess -= 0.45;
     if (pauseH > 4) resumeSuccess -= 0.08;
     if (p < 0.15) resumeSuccess -= 0.05;
     resumeSuccess = clamp(resumeSuccess, 0.03, 0.95);
 
-    var resumeQuality = 92 - f.qualityHit - (input.bedCooled ? 10 : 0) - (input.partMoved ? 40 : 0);
+    var resumeQuality = 92 - f.qualityHit - (input.bedCooled ? 10 : 0) - (input.partMoved ? 40 : 0) + mat.resumeQuality;
     if (input.partType === "functional") resumeQuality -= 6; // weak restart layer matters more
     resumeQuality = clamp(resumeQuality, 5, 97);
 
     // ---- Option 2: reprint the missing segment and join ----
     var segmentFeasible = !!input.separable && p >= 0.35;
-    var segmentSuccess = segmentFeasible ? 0.78 : 0.20;
+    var segmentSuccess = segmentFeasible ? mat.segmentSuccess : 0.20;
     var segmentQuality = input.partType === "assembly" ? 88
       : input.partType === "functional" ? 68 : 84;
+    segmentQuality = clamp(segmentQuality + mat.segmentQuality, 5, 97);
     if (!segmentFeasible) segmentQuality = Math.min(segmentQuality, 45);
 
     // ---- Option 4: salvage as-is ----
@@ -129,11 +142,14 @@
     if (input.partMoved) warnings.push("Part has moved: resuming in place will almost certainly print into air or collide with the shifted part. Do not resume blindly.");
     if (input.bedCooled) warnings.push("Bed has cooled: adhesion of the partial part is unreliable; a resumed print can detach mid-way.");
     if (input.failureType === "clog") warnings.push("Clear and test-extrude the clogged toolhead first; resuming with a partial clog repeats the failure.");
+    if (input.bedCooled && (input.material === "abs")) warnings.push("ABS/ASA on a cooled bed warps and loses adhesion fast; check corners for lift before trusting a resume.");
+    if (input.material === "tpu") warnings.push("TPU joints flex and peel: a glued segment joint will be the weak point. Prefer resume or restart for load-bearing TPU.");
     if (input.partType === "functional") warnings.push("Functional part: a restart layer / glued joint is a weak plane. Keep it out of the main load path or restart.");
     warnings.push("Hot nozzles and a heated bed: let the machine reach a safe state before touching the part. RescueDeck never controls the printer.");
 
     return {
       failureLabel: f.label,
+      materialLabel: mat.label,
       progressPct: Math.round(p * 100),
       sunkGrams: Math.round(sunkG),
       remainingMinutes: Math.round(remainMin),
@@ -194,7 +210,7 @@
       flips: results.filter(function (r) { return !r.sameAsBase; }), results: results };
   }
 
-  var api = { evaluate: evaluate, checkpointPlan: checkpointPlan, sensitivity: sensitivity, FAILURE: FAILURE };
+  var api = { evaluate: evaluate, checkpointPlan: checkpointPlan, sensitivity: sensitivity, FAILURE: FAILURE, MATERIAL: MATERIAL };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.RescueDeck = api;
 })(typeof window !== "undefined" ? window : globalThis);

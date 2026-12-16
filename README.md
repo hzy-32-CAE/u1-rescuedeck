@@ -7,13 +7,13 @@ Do you resume, reprint only the missing segment and join it, restart from zero, 
 salvage the partial part? RescueDeck scores all four options by **time, new filament,
 success chance and finished quality** — and shows its maths.
 
-![RescueDeck cover](assets/cover.svg)
+![RescueDeck cover](assets/cover.png)
+
+![Demo](assets/demo.gif) · [13-second demo video](assets/demo.mp4)
 
 ## Try it
 
-**Live demo:** https://hzy-32-cae.github.io/u1-rescuedeck/
-
-Or open `index.html` in any browser. No install, no account, no network, sample data
+Open `index.html` in any browser. No install, no account, no network, sample data
 pre-loaded. Pick a preset (overnight power cut, spool ran out at 97%, clogged
 functional bracket, spaghetti) or enter your own failure.
 
@@ -40,6 +40,10 @@ functional bracket, spaghetti) or enter your own failure.
 - **Checkpoint plan**: where to pause/inspect during the *next* long print so a
   failure stays salvageable.
 - **Exportable rescue plan**: copy or download a plain-text plan.
+- **Material-aware** (PLA / PETG / ABS-ASA / TPU): cooled-bed resume risk and
+  segment-join quality differ by material; PLA is the neutral baseline.
+- **Shareable cases**: "Copy share link" encodes the whole case in the URL, and
+  "Copy one-line failure report" produces the backtest report line for the forum.
 
 ## What it deliberately does not do
 
@@ -52,7 +56,7 @@ guarantees.
 ## Tests
 
 ```bash
-node tests/test_engine.js   # 18 tests, no dependencies
+node tests/test_engine.js   # 21 tests, no dependencies
 ```
 
 Covered: ranking sanity, runout-at-97% → resume, moved part kills resume,
@@ -72,4 +76,4 @@ salvage-cannot-win-by-speed, sensitivity flips, 12-case library sanity.
 
 ## License
 
-MIT — see `LICENSE`.
+MIT (proposed for the public release).

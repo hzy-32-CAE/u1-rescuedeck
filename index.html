@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>U1 RescueDeck — salvage a failed multicolour print</title>
+<meta name="description" content="Your U1 print failed at 68%. Resume, reprint the missing segment, restart, or salvage? RescueDeck scores all four by time, filament, success chance and quality — free, no install, no account.">
+<meta property="og:title" content="U1 RescueDeck — restart, or rescue it?">
+<meta property="og:description" content="Scores resume / segment / restart / salvage for a failed multicolour U1 print, with transparent maths. Try it in 30 seconds.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hzy-32-cae.github.io/u1-rescuedeck/">
+<meta property="og:image" content="https://hzy-32-cae.github.io/u1-rescuedeck/assets/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://hzy-32-cae.github.io/u1-rescuedeck/">
 <style>
   :root{--bg:#0e1420;--card:#16202f;--card2:#1b2939;--ink:#e8f0f8;--mut:#93a7bb;--acc:#ffb02e;--acc2:#2dd4bf;--bad:#f87171;--line:#26374c}
   *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
@@ -77,6 +85,13 @@
         </select></div>
       <div><label>Paused for (hours)</label><input type="number" id="pauseHours" value="3" min="0" step="0.5"></div>
     </div>
+    <label>Material</label>
+    <select id="material">
+      <option value="pla">PLA</option>
+      <option value="petg">PETG</option>
+      <option value="abs">ABS / ASA</option>
+      <option value="tpu">TPU</option>
+    </select>
     <label>Deadline in (hours, 0 = none)</label>
     <input type="number" id="deadlineHours" value="0" min="0" step="0.5">
     <label class="check"><input type="checkbox" id="bedCooled" checked> Bed has cooled down</label>
@@ -104,15 +119,31 @@
     <div class="card" style="margin-top:16px">
       <h2>Rescue plan (copy / download)</h2>
       <textarea id="plan" readonly></textarea>
-      <div style="margin-top:10px;display:flex;gap:8px">
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
         <button class="primary" id="copyBtn">Copy plan</button>
         <button id="dlBtn">Download .txt</button>
+        <button id="shareBtn">Copy share link for this case</button>
       </div>
       <p class="fine">Safety: RescueDeck never controls your printer and does not replace the U1's built-in
       runout / power-loss recovery. It is the decision layer for failures that are not a clean pause.</p>
     </div>
   </section>
 </main>
+<footer style="max-width:1100px;margin:auto;padding:0 20px 40px">
+  <div class="card">
+    <h2>Did your U1 print actually fail? Help calibrate the model</h2>
+    <p class="fine">RescueDeck's numbers are a transparent prior model, not yet measured on a physical U1.
+    Real failure reports from owners are how the priors become measured rates — published in the open,
+    negative results included. Post your case in the
+    <a href="https://forum.snapmaker.com/t/cash-fund-u1-rescuedeck-your-print-just-failed-at-68-restart-or-rescue-it/44951" style="color:var(--acc)">Innovation Fund thread</a>
+    (that is also where community voting happens), or copy the one-line report below.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="reportBtn">Copy one-line failure report</button>
+      <a href="https://forum.snapmaker.com/t/cash-fund-u1-rescuedeck-your-print-just-failed-at-68-restart-or-rescue-it/44951"><button>Open the forum thread</button></a>
+      <a href="https://github.com/hzy-32-CAE/u1-rescuedeck"><button>Source on GitHub (MIT)</button></a>
+    </div>
+  </div>
+</footer>
 <script src="engine.js"></script>
 <script>
 var PRESETS = [
@@ -123,17 +154,17 @@ var PRESETS = [
   {name:"📐 Layer shift · 82%", v:{failureType:"layershift",progress:82,totalHours:8,totalGrams:190,partType:"decorative",pauseHours:0.5,deadlineHours:10,bedCooled:false,partMoved:false,separable:true}},
   {name:"🧲 Adhesion failure · 18%", v:{failureType:"adhesion",progress:18,totalHours:7,totalGrams:150,partType:"decorative",pauseHours:0.3,deadlineHours:0,bedCooled:false,partMoved:true,separable:true}}
 ];
-var ids=["failureType","progress","totalHours","totalGrams","partType","pauseHours","deadlineHours","bedCooled","partMoved","separable"];
+var ids=["failureType","progress","totalHours","totalGrams","partType","material","pauseHours","deadlineHours","bedCooled","partMoved","separable"];
 function read(){
   return {failureType:failureType.value,progress:+progress.value,totalMinutes:+totalHours.value*60,
-    totalGrams:+totalGrams.value,partType:partType.value,pauseHours:+pauseHours.value,
+    totalGrams:+totalGrams.value,partType:partType.value,material:material.value,pauseHours:+pauseHours.value,
     deadlineHours:+deadlineHours.value,bedCooled:bedCooled.checked,partMoved:partMoved.checked,separable:separable.checked};
 }
 function fmtMin(m){return m>=60?Math.floor(m/60)+"h "+String(m%60).padStart(2,"0")+"m":m+"m";}
 function render(){
   progressVal.textContent=progress.value+"%";
   var inp=read(), r=RescueDeck.evaluate(inp), best=r.recommendation;
-  verdict.innerHTML='<div class="fine">'+r.failureLabel+' at '+r.progressPct+'% · '+r.sunkGrams+'g already printed</div>'
+  verdict.innerHTML='<div class="fine">'+r.failureLabel+' · '+r.materialLabel+' at '+r.progressPct+'% · '+r.sunkGrams+'g already printed</div>'
     +'<div class="big">Best move: '+best.title+'</div>'
     +'<div>Score <b>'+best.score+'/100</b> · success ~'+best.successPct+'% · quality '+best.quality+'/100'
     +(r.savingsVsRestart.minutes>0?' · <span class="save">saves '+fmtMin(r.savingsVsRestart.minutes)+' and '+r.savingsVsRestart.grams+'g vs restarting</span>':'')
@@ -177,7 +208,28 @@ PRESETS.forEach(function(p){
 ids.forEach(function(id){document.getElementById(id).addEventListener("input",render);});
 copyBtn.onclick=function(){plan.select();document.execCommand("copy");copyBtn.textContent="Copied ✓";setTimeout(function(){copyBtn.textContent="Copy plan";},1500);};
 dlBtn.onclick=function(){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([plan.value],{type:"text/plain"}));a.download="rescuedeck-plan.txt";a.click();};
+shareBtn.onclick=function(){
+  var q=new URLSearchParams();
+  ids.forEach(function(id){var el=document.getElementById(id);
+    q.set(id, el.type==="checkbox" ? (el.checked?"1":"0") : el.value);});
+  var url=location.origin+location.pathname+"?"+q.toString();
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url);}
+  shareBtn.textContent="Link copied ✓";setTimeout(function(){shareBtn.textContent="Copy share link for this case";},1500);
+};
+reportBtn.onclick=function(){
+  var inp=read(), r=RescueDeck.evaluate(inp);
+  var line="failure: "+inp.failureType+" · material: "+inp.material+" · progress: "+inp.progress+"% · total: "
+    +totalHours.value+"h / "+inp.totalGrams+"g · part: "+inp.partType
+    +" · bed cooled? "+(inp.bedCooled?"y":"n")+" · part moved? "+(inp.partMoved?"y":"n")
+    +" · could split & join? "+(inp.separable?"y":"n")
+    +" · RescueDeck said: "+r.recommendation.id+" · I chose: ___ · it worked? y/n · final quality 0-100: ___";
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(line);}
+  reportBtn.textContent="Report copied ✓ — paste it in the thread";
+  setTimeout(function(){reportBtn.textContent="Copy one-line failure report";},2500);
+};
 var q=new URLSearchParams(location.search);
+ids.forEach(function(id){ if(q.has(id)){var el=document.getElementById(id);
+  if(el.type==="checkbox")el.checked=q.get(id)==="1";else el.value=q.get(id);} });
 if(q.has("preset")){var pi=Math.max(0,Math.min(PRESETS.length-1,+q.get("preset")||0));
   Object.keys(PRESETS[pi].v).forEach(function(k){var el=document.getElementById(k);
     if(el.type==="checkbox")el.checked=PRESETS[pi].v[k];else el.value=PRESETS[pi].v[k];});}
