@@ -128,4 +128,27 @@ check("resume prior delta moves resume success monotonically", () => {
   assert.ok(hi.successPct > lo.successPct);
 });
 
-console.log("\n" + passed + " tests passed (total incl. optimisation round)");
+check("ABS on a cooled bed resumes worse than PLA; warm bed erases most of it", () => {
+  const pla = evaluate({ ...base, material: "pla" }).options.find(o => o.id === "resume");
+  const abs = evaluate({ ...base, material: "abs" }).options.find(o => o.id === "resume");
+  const absWarm = evaluate({ ...base, material: "abs", bedCooled: false }).options.find(o => o.id === "resume");
+  const plaWarm = evaluate({ ...base, material: "pla", bedCooled: false }).options.find(o => o.id === "resume");
+  assert.ok(abs.successPct < pla.successPct);
+  assert.strictEqual(absWarm.successPct, plaWarm.successPct);
+});
+
+check("material changes segment join: ABS welds best, TPU worst, PLA is the old baseline", () => {
+  const seg = m => evaluate({ ...base, material: m }).options.find(o => o.id === "segment");
+  assert.strictEqual(seg("pla").successPct, 78);
+  assert.strictEqual(seg("pla").quality, 84);
+  assert.ok(seg("abs").quality > seg("pla").quality && seg("abs").successPct > 78);
+  assert.ok(seg("tpu").quality < seg("petg").quality && seg("tpu").successPct < seg("petg").successPct);
+});
+
+check("unknown material falls back to PLA baseline, never NaN", () => {
+  const r = evaluate({ ...base, material: "unobtanium" });
+  assert.strictEqual(r.materialLabel, "PLA");
+  r.options.forEach(o => assert.ok(Number.isFinite(o.score)));
+});
+
+console.log("\n" + passed + " tests passed (total incl. optimisation rounds)");
