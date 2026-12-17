@@ -72,8 +72,9 @@ ranges 75–100%.
    ABS-ASA/TPU), but chamber temperature and part geometry are not yet.
 3. Segment-join quality assumes a clean split plane; overhang-heavy geometry
    will do worse than the prior.
-4. Time/filament assume linear progress; multicolour purge overhead near the
-   failure point is approximated, not read from G-code.
+4. Time/filament assume linear progress. Totals can now be imported from the
+   sliced G-code metadata (2026-12-17), but multicolour purge overhead near
+   the failure point is still approximated, not simulated layer by layer.
 
 Each weakness maps to a field in the backtest schema, so community reports
 directly repair the model. AI coding assistance was used; independent

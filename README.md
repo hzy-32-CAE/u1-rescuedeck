@@ -42,6 +42,13 @@ functional bracket, spaghetti) or enter your own failure.
 - **Exportable rescue plan**: copy or download a plain-text plan.
 - **Material-aware** (PLA / PETG / ABS-ASA / TPU): cooled-bed resume risk and
   segment-join quality differ by material; PLA is the neutral baseline.
+- **G-code import**: pick your Snapmaker Orca / OrcaSlicer `.gcode` and the
+  slicer metadata (print time, filament grams per toolhead, material, layer
+  height, total layers) fills the form — parsed locally, nothing uploaded.
+- **Exact segment cut plan**: failure layer + total layers → cut layer, cut
+  height in mm, remaining layers and a join checklist.
+- **Evidence pack** (`EVIDENCE.md`): what is reproducible today vs what still
+  needs a U1 owner, plus a 5-minute no-risk validation protocol.
 - **Shareable cases**: "Copy share link" encodes the whole case in the URL, and
   "Copy one-line failure report" produces the backtest report line for the forum.
 
@@ -56,14 +63,15 @@ guarantees.
 ## Tests
 
 ```bash
-node tests/test_engine.js   # 21 tests, no dependencies
+node tests/test_engine.js   # 28 tests, no dependencies
 ```
 
 Covered: ranking sanity, runout-at-97% → resume, moved part kills resume,
 early adhesion failure → restart, infeasible segment option, deadline penalty,
 savings consistency, functional-part quality discount, checkpoint ordering,
 extreme-input clamping, expected-cost accounting, margin/confidence,
-salvage-cannot-win-by-speed, sensitivity flips, 12-case library sanity.
+salvage-cannot-win-by-speed, sensitivity flips, 12-case library sanity,
+G-code metadata parsing (synthetic Orca-style fixture), segment cut plan.
 
 ## Honest limits / validation status
 

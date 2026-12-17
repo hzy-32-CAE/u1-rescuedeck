@@ -210,7 +210,83 @@
       flips: results.filter(function (r) { return !r.sameAsBase; }), results: results };
   }
 
-  var api = { evaluate: evaluate, checkpointPlan: checkpointPlan, sensitivity: sensitivity, FAILURE: FAILURE, MATERIAL: MATERIAL };
+
+  // ---- G-code header import (Snapmaker Orca / OrcaSlicer style) ----
+  // Parses only slicer metadata comments + tool-change lines from text the
+  // user picks locally; nothing is uploaded and the printer is never touched.
+  // Every field is optional: missing metadata stays null instead of guessed.
+  function parseGcode(text) {
+    var out = { totalMinutes: null, totalGrams: null, material: null,
+      materials: [], layerHeightMm: null, totalLayers: null, maxZMm: null,
+      toolheads: [], fieldsFound: 0 };
+    if (typeof text !== "string" || !text) return out;
+    var m;
+    m = text.match(/estimated printing time[^=\n]*=\s*(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s)?/i);
+    if (m && (m[1] || m[2] || m[3] || m[4])) {
+      out.totalMinutes = Math.round(((+m[1] || 0) * 24 + (+m[2] || 0)) * 60
+        + (+m[3] || 0) + (+m[4] || 0) / 60);
+    }
+    m = text.match(/(?:total )?filament used \[g\]\s*=\s*([\d.,\s]+)/i);
+    if (m) {
+      var grams = m[1].split(",").map(function (x) { return parseFloat(x); })
+        .filter(function (x) { return isFinite(x) && x > 0; });
+      if (grams.length) out.totalGrams = Math.round(grams.reduce(function (a, b) { return a + b; }, 0) * 10) / 10;
+    }
+    m = text.match(/filament_type\s*=\s*([^\n;]+(?:;[^\n]+)?)/i);
+    if (m) {
+      var types = m[1].split(/[;,]/).map(function (x) { return x.trim().toUpperCase(); })
+        .filter(Boolean);
+      out.materials = types;
+      var first = types[0] || "";
+      out.material = /TPU/.test(first) ? "tpu" : /ABS|ASA/.test(first) ? "abs"
+        : /PETG/.test(first) ? "petg" : /PLA/.test(first) ? "pla" : null;
+    }
+    m = text.match(/(?:^|;)\s*layer_height\s*=\s*([\d.]+)/im);
+    if (m && parseFloat(m[1]) > 0) out.layerHeightMm = parseFloat(m[1]);
+    m = text.match(/total layers? (?:count|number)\s*[:=]\s*(\d+)/i);
+    if (m) out.totalLayers = parseInt(m[1], 10);
+    if (!out.totalLayers) {
+      var markers = text.match(/^;\s*(?:LAYER_CHANGE|CHANGE_LAYER)\b/gim);
+      if (markers && markers.length > 1) out.totalLayers = markers.length;
+    }
+    var zs = text.match(/;Z:([\d.]+)/g);
+    if (zs) out.maxZMm = Math.max.apply(null, zs.map(function (z) { return parseFloat(z.slice(3)); }));
+    var heads = {};
+    var tre = /^T([0-3])\b/gm, tm;
+    while ((tm = tre.exec(text)) !== null) heads[tm[1]] = true;
+    out.toolheads = Object.keys(heads).sort().map(function (h) { return "T" + h; });
+    ["totalMinutes", "totalGrams", "material", "layerHeightMm", "totalLayers"]
+      .forEach(function (k) { if (out[k] !== null) out.fieldsFound++; });
+    return out;
+  }
+
+  // ---- Segment cut plan: turn "reprint the missing part" into exact numbers ----
+  function segmentPlan(input) {
+    input = input || {};
+    var totalLayers = Math.round(Number(input.totalLayers) || 0);
+    var failureLayer = Math.round(Number(input.failureLayer) || 0);
+    if (!failureLayer && totalLayers && Number(input.progress) > 0) {
+      failureLayer = Math.round(totalLayers * clamp(Number(input.progress), 0, 100) / 100);
+    }
+    if (totalLayers < 2 || failureLayer < 1 || failureLayer >= totalLayers) return null;
+    var lh = Number(input.layerHeightMm) > 0 ? Number(input.layerHeightMm) : null;
+    return {
+      cutLayer: failureLayer,
+      totalLayers: totalLayers,
+      remainingLayers: totalLayers - failureLayer,
+      layerHeightMm: lh,
+      cutHeightMm: lh ? Math.round(failureLayer * lh * 100) / 100 : null,
+      steps: [
+        "Measure the partial part height and compare with the cut height before slicing anything.",
+        "In Snapmaker Orca, sink/cut the model at the cut height so only layers above it remain; keep the same orientation and filament-to-toolhead mapping.",
+        "Add a flat joining face (pins or a shallow recess if the geometry allows); do not scale the segment.",
+        "Print the segment, dry-fit, then glue/weld. Keep the joint out of the main load path on functional parts.",
+        "Report the outcome (worked? final quality?) so the segment prior can be calibrated."
+      ]
+    };
+  }
+
+  var api = { evaluate: evaluate, checkpointPlan: checkpointPlan, sensitivity: sensitivity, FAILURE: FAILURE, MATERIAL: MATERIAL, parseGcode: parseGcode, segmentPlan: segmentPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.RescueDeck = api;
 })(typeof window !== "undefined" ? window : globalThis);

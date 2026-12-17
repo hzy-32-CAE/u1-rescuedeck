@@ -94,6 +94,17 @@
     </select>
     <label>Deadline in (hours, 0 = none)</label>
     <input type="number" id="deadlineHours" value="0" min="0" step="0.5">
+    <label>Import your sliced file (optional, parsed locally — nothing is uploaded)</label>
+    <input type="file" id="gcodeFile" accept=".gcode,.gco,.txt" style="width:100%;color:var(--mut)">
+    <p class="fine" id="gcodeSummary">Drop in the Snapmaker Orca / OrcaSlicer G-code and RescueDeck fills in
+    print time, filament grams, material, layer height and total layers from the slicer metadata —
+    no guessing the totals from memory.</p>
+    <div class="row">
+      <div><label>Failure layer (0 = unknown)</label><input type="number" id="failureLayer" value="0" min="0" step="1"></div>
+      <div><label>Total layers (0 = unknown)</label><input type="number" id="totalLayers" value="0" min="0" step="1"></div>
+    </div>
+    <label>Layer height (mm, 0 = unknown)</label>
+    <input type="number" id="layerHeight" value="0" min="0" step="0.01">
     <label class="check"><input type="checkbox" id="bedCooled" checked> Bed has cooled down</label>
     <label class="check"><input type="checkbox" id="partMoved"> Part has moved / detached</label>
     <label class="check"><input type="checkbox" id="separable" checked> Part can be split &amp; joined cleanly</label>
@@ -104,6 +115,11 @@
   <section>
     <div class="verdict" id="verdict"></div>
     <div id="options"></div>
+    <div class="card" style="margin-bottom:16px" id="segmentCard">
+      <h2>If you reprint the missing segment: exact cut plan</h2>
+      <div id="segmentPlan"><p class="fine">Enter the failure layer and total layers (or import the
+      G-code above) and this panel gives the exact cut layer, cut height in mm and remaining layers.</p></div>
+    </div>
     <div class="card" style="margin-bottom:16px">
       <h2>How sure is this verdict?</h2>
       <div id="sensitivity"></div>
@@ -136,7 +152,7 @@
     Real failure reports from owners are how the priors become measured rates — published in the open,
     negative results included. Post your case in the
     <a href="https://forum.snapmaker.com/t/cash-fund-u1-rescuedeck-your-print-just-failed-at-68-restart-or-rescue-it/44951" style="color:var(--acc)">Innovation Fund thread</a>
-    (that is also where community voting happens), or copy the one-line report below.</p>
+    or copy the one-line report below and paste it there.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button id="reportBtn">Copy one-line failure report</button>
       <a href="https://forum.snapmaker.com/t/cash-fund-u1-rescuedeck-your-print-just-failed-at-68-restart-or-rescue-it/44951"><button>Open the forum thread</button></a>
@@ -154,11 +170,11 @@ var PRESETS = [
   {name:"📐 Layer shift · 82%", v:{failureType:"layershift",progress:82,totalHours:8,totalGrams:190,partType:"decorative",pauseHours:0.5,deadlineHours:10,bedCooled:false,partMoved:false,separable:true}},
   {name:"🧲 Adhesion failure · 18%", v:{failureType:"adhesion",progress:18,totalHours:7,totalGrams:150,partType:"decorative",pauseHours:0.3,deadlineHours:0,bedCooled:false,partMoved:true,separable:true}}
 ];
-var ids=["failureType","progress","totalHours","totalGrams","partType","material","pauseHours","deadlineHours","bedCooled","partMoved","separable"];
+var ids=["failureType","progress","totalHours","totalGrams","partType","material","pauseHours","deadlineHours","failureLayer","totalLayers","layerHeight","bedCooled","partMoved","separable"];
 function read(){
   return {failureType:failureType.value,progress:+progress.value,totalMinutes:+totalHours.value*60,
     totalGrams:+totalGrams.value,partType:partType.value,material:material.value,pauseHours:+pauseHours.value,
-    deadlineHours:+deadlineHours.value,bedCooled:bedCooled.checked,partMoved:partMoved.checked,separable:separable.checked};
+    deadlineHours:+deadlineHours.value,failureLayer:+failureLayer.value,totalLayers:+totalLayers.value,layerHeightMm:+layerHeight.value,bedCooled:bedCooled.checked,partMoved:partMoved.checked,separable:separable.checked};
 }
 function fmtMin(m){return m>=60?Math.floor(m/60)+"h "+String(m%60).padStart(2,"0")+"m":m+"m";}
 function render(){
@@ -182,6 +198,13 @@ function render(){
       +'<span>🗑 waste <b>'+o.wasteG+'g</b></span><span>🎲 expected total <b>'+fmtMin(o.expectedMinutes)+' / '+o.expectedGrams+'g</b></span></div>'
       +'<div class="bar"><i style="width:'+o.score+'%"></i></div></div>';
   }).join("");
+  var seg=RescueDeck.segmentPlan(inp);
+  segmentPlan.innerHTML=seg
+    ? '<p style="margin:0 0 8px">Cut at <b>layer '+seg.cutLayer+' of '+seg.totalLayers+'</b>'
+      +(seg.cutHeightMm?' — <b>'+seg.cutHeightMm+' mm</b> up the part':'')
+      +'; <b>'+seg.remainingLayers+' layers</b> left to reprint.</p><ul>'
+      +seg.steps.map(function(x){return '<li>'+x+'</li>';}).join("")+'</ul>'
+    : '<p class="fine">Enter the failure layer and total layers (or import the G-code) for the exact cut layer, cut height and remaining layers.</p>';
   var sen=RescueDeck.sensitivity(inp);
   sensitivity.innerHTML='<p style="margin:0 0 8px">Same verdict in <b>'+sen.stableShare+'%</b> of wrong-model variants.</p>'
     +(sen.flips.length?'<ul>'+sen.flips.map(function(f){return '<li>If <b>'+f.label+'</b> → verdict flips to <b>'+f.winnerTitle+'</b></li>';}).join("")+'</ul>'
@@ -195,6 +218,8 @@ function render(){
     +"Cost: "+fmtMin(best.timeMin)+", "+best.grams+"g new filament. Saves "+fmtMin(r.savingsVsRestart.minutes)
     +" and "+r.savingsVsRestart.grams+"g vs restarting.\n\nAll options:\n"
     +r.options.map(function(o,i){return (i+1)+". "+o.title+" — score "+o.score+", "+fmtMin(o.timeMin)+", "+o.grams+"g, success ~"+o.successPct+"%, quality "+o.quality+"/100";}).join("\n")
+    +(seg?"\n\nSegment cut plan: cut at layer "+seg.cutLayer+" of "+seg.totalLayers
+      +(seg.cutHeightMm?" ("+seg.cutHeightMm+" mm)":"")+", "+seg.remainingLayers+" layers to reprint.\n- "+seg.steps.join("\n- "):"")
     +"\n\nWarnings:\n- "+r.warnings.join("\n- ")
     +"\nConfidence: "+r.confidence+" (margin "+r.margin+" pts, stable in "+sen.stableShare+"% of model variants)"
     +"\n\nEstimates only, not yet validated on a physical U1. RescueDeck does not control the printer.";
@@ -206,6 +231,10 @@ PRESETS.forEach(function(p){
   presets.appendChild(b);
 });
 ids.forEach(function(id){document.getElementById(id).addEventListener("input",render);});
+[failureLayer,totalLayers].forEach(function(el){el.addEventListener("input",function(){
+  if(+failureLayer.value>0&&+totalLayers.value>0)
+    progress.value=Math.min(99,Math.max(1,Math.round(100*failureLayer.value/totalLayers.value)));
+  render();});});
 copyBtn.onclick=function(){plan.select();document.execCommand("copy");copyBtn.textContent="Copied ✓";setTimeout(function(){copyBtn.textContent="Copy plan";},1500);};
 dlBtn.onclick=function(){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([plan.value],{type:"text/plain"}));a.download="rescuedeck-plan.txt";a.click();};
 shareBtn.onclick=function(){
@@ -227,6 +256,27 @@ reportBtn.onclick=function(){
   reportBtn.textContent="Report copied ✓ — paste it in the thread";
   setTimeout(function(){reportBtn.textContent="Copy one-line failure report";},2500);
 };
+gcodeFile.addEventListener("change",function(){
+  var f=gcodeFile.files[0]; if(!f)return;
+  var done=function(text){
+    var g=RescueDeck.parseGcode(text), filled=[];
+    if(g.totalMinutes){totalHours.value=(g.totalMinutes/60).toFixed(2);filled.push("time "+fmtMin(g.totalMinutes));}
+    if(g.totalGrams){totalGrams.value=g.totalGrams;filled.push(g.totalGrams+"g filament");}
+    if(g.material){material.value=g.material;filled.push("material "+g.materials.join("+"));}
+    if(g.layerHeightMm){layerHeight.value=g.layerHeightMm;filled.push("layer height "+g.layerHeightMm+"mm");}
+    if(g.totalLayers){totalLayers.value=g.totalLayers;filled.push(g.totalLayers+" layers");}
+    if(g.toolheads.length)filled.push("toolheads "+g.toolheads.join("/"));
+    if(+failureLayer.value>0&&g.totalLayers)progress.value=Math.min(99,Math.max(1,Math.round(100*failureLayer.value/g.totalLayers)));
+    gcodeSummary.textContent=filled.length
+      ? "Parsed locally from "+f.name+": "+filled.join(" · ")+". Now set the failure layer / progress — nothing was uploaded."
+      : "No slicer metadata found in "+f.name+" — enter the totals manually. Nothing was uploaded.";
+    render();
+  };
+  if(f.size>4000000){
+    Promise.all([f.slice(0,1000000).text(),f.slice(f.size-1000000).text()])
+      .then(function(parts){done(parts[0]+"\n"+parts[1]);});
+  } else { f.text().then(done); }
+});
 var q=new URLSearchParams(location.search);
 ids.forEach(function(id){ if(q.has(id)){var el=document.getElementById(id);
   if(el.type==="checkbox")el.checked=q.get(id)==="1";else el.value=q.get(id);} });
