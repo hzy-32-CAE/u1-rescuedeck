@@ -152,3 +152,75 @@ check("unknown material falls back to PLA baseline, never NaN", () => {
 });
 
 console.log("\n" + passed + " tests passed (total incl. optimisation rounds)");
+
+// --- round 2026-12-17: G-code import + segment cut plan ---
+const { parseGcode, segmentPlan } = require("../engine.js");
+// Synthetic fixture in Snapmaker Orca / OrcaSlicer metadata style (labelled
+// synthetic: no physical U1 file was available; parser must not guess).
+const FIXTURE = [
+  "; estimated printing time (normal mode) = 9h 12m 3s",
+  "; total filament used [g] = 120.50, 93.80",
+  "; filament_type = PLA;PETG",
+  "; layer_height = 0.2",
+  "; total layers count = 612",
+  "T0", "G1 X10 Y10", "T1", "T3", ";Z:122.4"
+].join("\n");
+
+check("gcode import: time, grams summed per toolhead, material, layers", () => {
+  const g = parseGcode(FIXTURE);
+  assert.strictEqual(g.totalMinutes, 552);
+  assert.strictEqual(g.totalGrams, 214.3);
+  assert.strictEqual(g.material, "pla");
+  assert.deepStrictEqual(g.materials, ["PLA", "PETG"]);
+  assert.strictEqual(g.layerHeightMm, 0.2);
+  assert.strictEqual(g.totalLayers, 612);
+  assert.deepStrictEqual(g.toolheads, ["T0", "T1", "T3"]);
+  assert.strictEqual(g.fieldsFound, 5);
+});
+
+check("gcode import: day-long prints and ABS/ASA + TPU mapping", () => {
+  const g = parseGcode("; estimated printing time (normal mode) = 1d 2h 30m 0s\n; filament_type = ASA");
+  assert.strictEqual(g.totalMinutes, 1590);
+  assert.strictEqual(g.material, "abs");
+  assert.strictEqual(parseGcode("; filament_type = TPU 95A").material, "tpu");
+});
+
+check("gcode import: garbage / empty / non-string never throws, guesses nothing", () => {
+  ["", "hello world", null, undefined, 42].forEach(x => {
+    const g = parseGcode(x);
+    assert.strictEqual(g.fieldsFound, 0);
+    assert.strictEqual(g.totalMinutes, null);
+    assert.strictEqual(g.totalGrams, null);
+  });
+});
+
+check("gcode import: layer markers counted when no total-layers field", () => {
+  const g = parseGcode(";LAYER_CHANGE\n;Z:0.2\n;LAYER_CHANGE\n;Z:0.4\n;LAYER_CHANGE\n;Z:0.6");
+  assert.strictEqual(g.totalLayers, 3);
+  assert.strictEqual(g.maxZMm, 0.6);
+});
+
+check("segment plan: exact cut layer, height and remaining layers", () => {
+  const s = segmentPlan({ totalLayers: 612, failureLayer: 416, layerHeightMm: 0.2 });
+  assert.strictEqual(s.cutLayer, 416);
+  assert.strictEqual(s.remainingLayers, 196);
+  assert.strictEqual(s.cutHeightMm, 83.2);
+  assert.ok(s.steps.length >= 4);
+});
+
+check("segment plan: derives failure layer from progress; rejects nonsense", () => {
+  assert.strictEqual(segmentPlan({ totalLayers: 600, progress: 68 }).cutLayer, 408);
+  assert.strictEqual(segmentPlan({ totalLayers: 600, failureLayer: 600 }), null);
+  assert.strictEqual(segmentPlan({ totalLayers: 0, failureLayer: 10 }), null);
+  assert.strictEqual(segmentPlan({}), null);
+  assert.strictEqual(segmentPlan({ totalLayers: 612, failureLayer: 416 }).cutHeightMm, null);
+});
+
+check("imported totals feed the verdict unchanged (headline case intact)", () => {
+  const g = parseGcode(FIXTURE);
+  const r = evaluate({ ...base, totalMinutes: g.totalMinutes, totalGrams: g.totalGrams, material: g.material });
+  assert.strictEqual(r.recommendation.id, "segment");
+  assert.ok(Number.isFinite(r.recommendation.score));
+});
+
+console.log("\n" + passed + " tests passed (total incl. G-code import round)");
